@@ -1,0 +1,28 @@
+schema_version: 1
+name: panda-sweep
+mode: dual_entrypoint
+scene:
+  mjcf: ../../artifacts/menagerie/franka_emika_panda/scene.xml
+  monitor_attitude: false
+simulation:
+  seeds: [0, 1, 2, 3, 4]
+  max_steps: 1000
+  reset_noise_qpos: 0
+  reset_noise_qvel: 0
+baseline:
+  controller: sweep.py:Sweep
+  params: {command_deg: 70}
+candidate:
+  controller: sweep.py:Sweep
+  params: {command_deg: 20}
+task:
+  evaluator: sweep.py:HoldTarget
+metrics:
+  joint_error_deg: {function: "sweep.py:joint_error_deg", reduce: final}
+gate:
+  success_rate: {min_abs: 1.0}
+  joint_error_deg: {max_abs: 1.0}
+recording:
+  enabled: true
+  fps: 25
+  max_failed_rrds: 1

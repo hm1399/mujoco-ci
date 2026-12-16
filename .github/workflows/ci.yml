@@ -1,0 +1,127 @@
+name: CI Self-Test
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Install Python 3.12 & dependencies
+        run: |
+          uv python install 3.12
+          uv sync --frozen --dev
+
+      - name: Lint & Format Check (Ruff)
+        run: |
+          uv run ruff check src tests examples
+          uv run ruff format --check src tests examples
+
+      - name: Run pytest (including rerun rrd verify)
+        run: uv run --frozen pytest
+
+      - name: Verify a one-line contact regression
+        run: uv run --frozen python examples/contact-drift/demo.py --output artifacts/contact-demo
+
+  action-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Run composite action (Healthy pass)
+        id: healthy_gate
+        uses: ./
+        with:
+          compare-pr-base: "false"
+          config: examples/mujoco-ci.yaml
+          output-dir: ${{ runner.temp }}/smoke-healthy-out
+          fail-on-regression: "true"
+
+      - name: Verify Healthy action outputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${{ steps.healthy_gate.outputs.passed }}" = "true"
+          test "${{ steps.healthy_gate.outputs.exit-code }}" = "0"
+          test -z "${{ steps.healthy_gate.outputs.failed-seeds }}"
+          test -f "${{ steps.healthy_gate.outputs.report-markdown }}"
+          test -f "${{ steps.healthy_gate.outputs.report-json }}"
+          if [ -d "${{ steps.healthy_gate.outputs.rrd-dir }}" ]; then
+            RRD_COUNT=$(find "${{ steps.healthy_gate.outputs.rrd-dir }}" -maxdepth 1 -name '*.rrd' | wc -l)
+            test "${RRD_COUNT}" -eq 0
+          fi
+
+      - name: Generate Degraded config for action smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          "${{ runner.temp }}/mujoco-ci-venv/bin/python" - <<'PY'
+          import os
+          from pathlib import Path
+          import yaml
+
+          data = yaml.safe_load(Path("examples/mujoco-ci.yaml").read_text(encoding="utf-8"))
+          data["name"] = "action-smoke-degraded"
+          data["simulation"]["seeds"] = [0, 1, 2]
+          data["candidate"]["controller"] = "mujoco_ci.benchmarks.controllers:DegradedController"
+          data["recording"]["max_failed_rrds"] = 2
+          out_path = Path(os.environ["RUNNER_TEMP"]) / "degraded-ci.yaml"
+          out_path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+          PY
+
+      - name: Run composite action (Degraded fail with .rrd evidence)
+        id: degraded_gate
+        uses: ./
+        with:
+          compare-pr-base: "false"
+          config: ${{ runner.temp }}/degraded-ci.yaml
+          output-dir: ${{ runner.temp }}/smoke-degraded-out
+          fail-on-regression: "false"
+
+      - name: Verify Degraded action outputs and rerun rrd verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${{ steps.degraded_gate.outputs.passed }}" = "false"
+          test "${{ steps.degraded_gate.outputs.exit-code }}" = "1"
+          test -n "${{ steps.degraded_gate.outputs.failed-seeds }}"
+          test -f "${{ steps.degraded_gate.outputs.report-markdown }}"
+          test -f "${{ steps.degraded_gate.outputs.report-json }}"
+
+          RRD_DIR="${{ steps.degraded_gate.outputs.rrd-dir }}"
+          RERUN_BIN="${{ runner.temp }}/mujoco-ci-venv/bin/rerun"
+          shopt -s nullglob
+          RRD_FILES=("${RRD_DIR}"/*.rrd)
+          test "${#RRD_FILES[@]}" -ge 1
+          for rrd in "${RRD_FILES[@]}"; do
+            echo "Verifying ${rrd}"
+            "${RERUN_BIN}" rrd verify "${rrd}"
+          done
+
+      - name: Run with the core package only
+        uses: ./
+        with:
+          config: examples/mujoco-ci.yaml
+          compare-pr-base: "false"
+          output-dir: ${{ runner.temp }}/core-out
+          record: "false"
+          fail-on-regression: "true"
+
+      - name: Confirm core dependencies
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/mujoco-ci-venv/bin/python" -c 'from importlib.util import find_spec; assert not find_spec("rerun") and not find_spec("pyarrow")'

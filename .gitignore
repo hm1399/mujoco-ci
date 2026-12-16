@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Artifacts & local simulation outputs
+artifacts/
+outputs/
+*.rrd
+*.mp4
+*.log
+MUJOCO_LOG.TXT
+contact-result-*/
+.cache/
+.worktrees/
+
+# Secrets & OS
+.env
+.env.*
+secrets.local.json
+.DS_Store

@@ -1,0 +1,35 @@
+# Place in the model repository at .github/workflows/mujoco-ci.yml.
+# Set the public owner/repo and replace REPLACE_WITH_PUBLIC_SHA with the full
+# released commit SHA. The model must already exist at the PR base revision.
+name: MuJoCo regression check
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  physics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Compare the merge result with the PR base
+        id: gate
+        uses: hm1399/mujoco-ci@REPLACE_WITH_PUBLIC_SHA
+        with:
+          config: mujoco-ci.yaml
+          output-dir: ${{ runner.temp }}/physics-check
+          record: "true"
+          fail-on-regression: "false"
+
+      - name: Save reports and available recordings
+        if: always() && steps.gate.outputs.report-json != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: mujoco-ci-evidence
+          path: ${{ runner.temp }}/physics-check/
+          retention-days: 7

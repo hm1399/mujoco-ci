@@ -1,0 +1,24 @@
+schema_version: 1
+name: contact-drift
+mode: git_worktree
+scene:
+  mjcf: drop.xml
+  attitude_body: foot
+simulation:
+  seeds: [0, 1, 2, 3, 4]
+  max_steps: 300
+  reset_noise_qpos: 0.003
+  reset_noise_qvel: 0.005
+baseline:
+  controller: null
+candidate:
+  controller: null
+gate:
+  max_penetration_m:
+    max_abs: 0.020
+    max_delta: 0.003
+recording:
+  enabled: true
+  max_failed_rrds: 5
+  fps: 25
+  prefer_mjcf_tree: false

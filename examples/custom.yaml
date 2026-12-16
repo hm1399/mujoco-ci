@@ -1,0 +1,18 @@
+schema_version: 1
+name: short-of-target
+scene: {mjcf: "builtin:balance_bot", attitude_body: pole}
+simulation: {seeds: [0, 1, 2], max_steps: 300}
+baseline:
+  controller: mujoco_ci.benchmarks.controllers:HealthyController
+candidate:
+  controller: mujoco_ci.benchmarks.controllers:HealthyController
+  params: {target_x: 0.40}
+task:
+  evaluator: score.py:at_marker
+metrics:
+  goal_error_m:
+    function: score.py:target_error
+    reduce: final
+gate:
+  success_rate: {min_abs: 0.8, max_drop: 0.05}
+  goal_error_m: {max_abs: 0.05}

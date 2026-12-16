@@ -1,0 +1,42 @@
+<mujoco model="balance_bot">
+  <compiler angle="radian" autolimits="true"/>
+  <option timestep="0.01" gravity="0 0 -9.81" integrator="RK4"/>
+
+  <default>
+    <geom condim="3" friction="0.03 0.005 0.001" solref="0.02 1.0" solimp="0.9 0.95 0.001"/>
+  </default>
+
+  <worldbody>
+    <geom name="floor" type="plane" pos="0 0 0" size="4 4 0.1" rgba="0.82 0.84 0.88 1"/>
+
+    <!-- Side bumpers to make runaway cart collisions physically measurable -->
+    <geom name="left_bumper" type="box" pos="-1.25 0 0.12" size="0.05 0.25 0.12" rgba="0.55 0.55 0.60 1"/>
+    <geom name="right_bumper" type="box" pos="1.25 0 0.12" size="0.05 0.25 0.12" rgba="0.55 0.55 0.60 1"/>
+
+    <!-- Pure visual target marker (non-colliding) -->
+    <geom name="target_marker" type="sphere" pos="0.50 0 0.04" size="0.035"
+          contype="0" conaffinity="0" rgba="0.18 0.78 0.38 0.85"/>
+
+    <!-- Cart resting on floor under gravity via slide_z + moving along slide_x -->
+    <body name="cart" pos="0 0 0.052">
+      <joint name="cart_x" type="slide" axis="1 0 0" range="-1.15 1.15" damping="0.35"/>
+      <joint name="cart_z" type="slide" axis="0 0 1" range="-0.005 0.50" damping="2.5"/>
+      <geom name="cart_geom" type="box" size="0.16 0.10 0.05" mass="2.0" rgba="0.20 0.55 0.85 1"/>
+
+      <!-- Inverted pendulum pole monitored as attitude_body -->
+      <body name="pole" pos="0 0 0.05">
+        <joint name="pole_hinge" type="hinge" axis="0 1 0" range="-1.65 1.65" damping="0.05"/>
+        <geom name="pole_geom" type="capsule" fromto="0 0 0 0 0 0.60" size="0.03"
+              mass="0.6" rgba="0.92 0.45 0.20 1"/>
+        <geom name="pole_tip" type="sphere" pos="0 0 0.60" size="0.05"
+              mass="0.2" rgba="0.95 0.78 0.20 1"/>
+      </body>
+    </body>
+  </worldbody>
+
+  <actuator>
+    <!-- gear != 1 intentionally separates qfrc_actuator from raw ctrl -->
+    <motor name="slide_motor" joint="cart_x" gear="20" ctrllimited="true" ctrlrange="-2.5 2.5"/>
+    <motor name="pole_motor" joint="pole_hinge" gear="10" ctrllimited="true" ctrlrange="-2.5 2.5"/>
+  </actuator>
+</mujoco>

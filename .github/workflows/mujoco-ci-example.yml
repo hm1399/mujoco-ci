@@ -1,0 +1,89 @@
+name: MuJoCo contact example (this repository)
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  contact:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check the reference model exists
+        id: ready
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || 'HEAD' }}
+        run: |
+          if git cat-file -e "$BASE:examples/contact-drift/drop.xml"; then
+            echo "model=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Reference model is missing. No comparison was performed."
+          fi
+
+      - name: Compare the sample model
+        if: steps.ready.outputs.model == 'true'
+        id: gate
+        uses: ./
+        with:
+          config: examples/contact-drift/mujoco-ci.yaml
+          baseline-ref: ${{ github.event.pull_request.base.sha || 'HEAD' }}
+          output-dir: ${{ runner.temp }}/contact-results
+
+      - name: Upload report and available replays
+        if: always() && steps.gate.outputs.report-json != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: mujoco-ci-rrd-evidence
+          path: ${{ runner.temp }}/contact-results/
+          retention-days: 7
+
+      - name: Update a same-repository PR comment
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          steps.gate.outputs.report-markdown != ''
+        continue-on-error: true
+        uses: actions/github-script@v9
+        env:
+          REPORT_MD: ${{ steps.gate.outputs.report-markdown }}
+        with:
+          script: |
+            const fs = require('fs');
+            const reportPath = process.env.REPORT_MD;
+            if (!reportPath || !fs.existsSync(reportPath)) {
+              core.warning(`Markdown report not found at ${reportPath}`);
+              return;
+            }
+            const body = fs.readFileSync(reportPath, 'utf8');
+            const marker = '<!-- mujoco-ci-report -->';
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number,
+            });
+            const existing = comments.find((c) => c.user?.login === 'github-actions[bot]' && c.body?.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner,
+                repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number,
+                body,
+              });
+            }

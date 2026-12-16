@@ -1,0 +1,98 @@
+name: "MuJoCo CI Regression Gate"
+description: "Headless CPU-only MuJoCo physics regression gate with PR Markdown report and failure-only Rerun (.rrd) 3D evidence."
+
+inputs:
+  config:
+    description: "Path to mujoco-ci.yaml configuration file."
+    required: false
+    default: "mujoco-ci.yaml"
+  baseline-json:
+    description: "Optional Mode B baseline snapshot JSON path."
+    required: false
+    default: ""
+  baseline-ref:
+    description: "Optional Mode C git ref (branch, tag, or commit SHA) for git worktree baseline comparison."
+    required: false
+    default: ""
+  save-baseline:
+    description: "Optional path to export candidate metrics as a reusable baseline snapshot JSON."
+    required: false
+    default: ""
+  output-dir:
+    description: "Directory where report.md, summary.json, and rrd/ will be written."
+    required: false
+    default: "artifacts"
+  python-version:
+    description: "Python version to provision via uv."
+    required: false
+    default: "3.12"
+  extra-deps:
+    description: "Optional space-separated extra Python packages (e.g. 'onnxruntime')."
+    required: false
+    default: ""
+  compare-pr-base:
+    description: "Compare with the PR base SHA when no explicit baseline is set. Requires full history."
+    required: false
+    default: "true"
+  record:
+    description: "Install the replay extra and allow recording on failure."
+    required: false
+    default: "true"
+  fail-on-regression:
+    description: "Block on regression instead of warning. Configuration and runtime errors always fail."
+    required: false
+    default: "false"
+
+outputs:
+  monitor-only:
+    description: "True if no threshold was enforced."
+    value: ${{ steps.run_gate.outputs.monitor_only }}
+  passed:
+    description: "'true' only for a passing comparison with active rules."
+    value: ${{ steps.run_gate.outputs.passed }}
+  exit-code:
+    description: "Numeric CLI exit code ('0' pass, '1' regression gate fail, '2' config/runtime error)."
+    value: ${{ steps.run_gate.outputs.exit_code }}
+  report-markdown:
+    description: "Path to the generated Markdown PR report card."
+    value: ${{ steps.run_gate.outputs.report_markdown }}
+  report-json:
+    description: "Path to the generated JSON summary."
+    value: ${{ steps.run_gate.outputs.report_json }}
+  rrd-dir:
+    description: "Directory containing failure-only .rrd evidence files."
+    value: ${{ steps.run_gate.outputs.rrd_dir }}
+  failed-seeds:
+    description: "Comma-separated list of failed/regressed seeds (empty when passed)."
+    value: ${{ steps.run_gate.outputs.failed_seeds }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up uv
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        enable-cache: true
+
+    - name: Install locked runtime
+      shell: bash
+      env:
+        PY_VERSION: ${{ inputs.python-version }}
+        EXTRA_DEPS: ${{ inputs.extra-deps }}
+        RECORD: ${{ inputs.record }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/install-action.sh"
+
+    - name: Compare MuJoCo runs
+      id: run_gate
+      shell: bash
+      env:
+        CONFIG: ${{ inputs.config }}
+        OUT_DIR: ${{ inputs.output-dir }}
+        SNAPSHOT: ${{ inputs.baseline-json }}
+        BASE_REF: ${{ inputs.baseline-ref }}
+        SAVE_SNAPSHOT: ${{ inputs.save-baseline }}
+        PR_BASE: ${{ github.event.pull_request.base.sha }}
+        COMPARE_PR: ${{ inputs.compare-pr-base }}
+        BLOCK: ${{ inputs.fail-on-regression }}
+        RECORD: ${{ inputs.record }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/run-action.sh"

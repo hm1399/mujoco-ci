@@ -1,0 +1,45 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mujoco-ci"
+version = "0.2.0a2"
+description = "Compare MuJoCo models and controllers on CPU with optional Rerun replays"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "mujoco-core>=4.0.0",
+    "numpy>=2.0.0",
+    "pyyaml>=6.0.1",
+]
+
+[project.optional-dependencies]
+rerun = ["rerun-sdk>=0.46.0,<0.47"]
+
+[dependency-groups]
+dev = [
+    "rerun-sdk>=0.46.0,<0.47",
+    "pytest>=8.0.0",
+    "ruff>=0.8.0",
+]
+
+[project.scripts]
+mujoco-ci = "mujoco_ci.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mujoco_ci"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

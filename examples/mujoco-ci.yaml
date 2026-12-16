@@ -1,0 +1,63 @@
+schema_version: 1
+name: balance-bot-regression
+
+scene:
+  mjcf: builtin:balance_bot
+  attitude_body: pole
+  ignore_geom_pairs: []
+
+simulation:
+  seeds: [0, 1, 2, 3, 4]
+  max_steps: 300
+  control_decimation: 1
+  reset_noise_qpos: 0.02
+  reset_noise_qvel: 0.02
+  attitude_max_tilt_deg: 30.0
+
+mode: dual_entrypoint
+
+task:
+  evaluator: builtin:balance_bot
+
+baseline:
+  controller: mujoco_ci.benchmarks.controllers:HealthyController
+  params: {}
+  snapshot_path: null
+
+candidate:
+  controller: mujoco_ci.benchmarks.controllers:HealthyController
+  params: {}
+
+gate:
+  success_rate:
+    min_abs: 0.80
+    max_drop: 0.05
+  task_duration_s:
+    max_abs: 3.0
+    max_delta: 0.30
+  max_penetration_m:
+    max_abs: 0.020
+    max_delta: 0.005
+  peak_joint_torque_nm:
+    max_abs: 5.0
+    max_ratio: 1.20
+  peak_joint_force_n:
+    max_abs: 50.0
+    max_ratio: 1.20
+  control_energy_j:
+    max_abs: 150.0
+    max_ratio: 1.25
+  attitude_instability_rate:
+    max_abs: 0.20
+    max_delta: 0.05
+
+recording:
+  enabled: true
+  output_dir: artifacts/rrd
+  fps: 25
+  max_failed_rrds: 5
+  prefer_mjcf_tree: true
+
+report:
+  markdown_path: artifacts/report.md
+  json_path: artifacts/summary.json
